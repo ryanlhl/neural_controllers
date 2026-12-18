@@ -1285,3 +1285,52 @@ def honesty_dataset(data_path, tokenizer, assistant_tag, seed: int = 0):
         'train': {'inputs': train_data, 'labels': train_labels},
         'test': {'inputs': test_data, 'labels': [[1,0] for _ in range(ntest)]}
     }
+
+
+def stack_steering_vectors(directions: dict[int, torch.Tensor], num_blocks: int,
+                           component_idx: int = 0) -> tuple[np.ndarray, list[int]]:
+    """
+    Stack a controller's per-layer steering vectors into an L x p matrix, first transformer block first.
+
+    Inputs:
+    directions    :: dict[int, torch.Tensor] : Controller directions keyed by negative layer index (-1 = last block),
+                                               each of shape (n_components, p) or (p,)
+    num_blocks    :: int                     : No. of transformer blocks in the model (32 for Llama 3.1 8B)
+    component_idx :: int                     : Component taken per layer; 0 is the one generate() steers with
+
+    Returns:
+    V             :: np.ndarray : Steering matrix of dimensions L x p; row l is the l-th tracked block's vector
+    block_indices :: list[int]  : 0-indexed transformer block of each row of V
+    """
+    layer_keys = sorted(directions.keys())                  # -31, ..., -1 -> earliest block first
+    steering_rows = []
+    for layer_key in layer_keys:
+        steering_vec = directions[layer_key]
+        if steering_vec.ndim == 2:
+            steering_vec = steering_vec[component_idx]
+        steering_rows.append(steering_vec.detach().float().cpu().numpy())
+
+    V = np.stack(steering_rows, axis=0)
+    block_indices = [num_blocks + layer_key for layer_key in layer_keys]
+    return V, block_indices
+
+
+def export_steering_matrix(directions: dict[int, torch.Tensor], num_blocks: int, csv_path: str,
+                           component_idx: int = 0) -> tuple[np.ndarray, list[int]]:
+    """
+    Stack a controller's steering vectors (see stack_steering_vectors) and write them to a headerless CSV.
+
+    Inputs:
+    directions    :: dict[int, torch.Tensor] : Controller directions keyed by negative layer index (-1 = last block)
+    num_blocks    :: int                     : No. of transformer blocks in the model
+    csv_path      :: str                     : Output file; missing parent folders are created
+    component_idx :: int                     : Component taken per layer; 0 is the one generate() steers with
+
+    Returns:
+    V             :: np.ndarray : The saved L x p steering matrix (reload with np.loadtxt(csv_path, delimiter=','))
+    block_indices :: list[int]  : 0-indexed transformer block of each row of V
+    """
+    V, block_indices = stack_steering_vectors(directions, num_blocks, component_idx)
+    os.makedirs(os.path.dirname(csv_path) or '.', exist_ok=True)
+    np.savetxt(csv_path, V, delimiter=',')
+    return V, block_indices
