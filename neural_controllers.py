@@ -368,6 +368,7 @@ class NeuralController:
         return composite_directions
         
     def save(self, concept, model_name, path='./', composite=False):
+        os.makedirs(path, exist_ok=True)    # directions/ is gitignored, so it may not exist yet
         if composite:
             filename = os.path.join(path, f'{self.control_method}_composite_{concept}_{model_name}.pkl')
         else:
