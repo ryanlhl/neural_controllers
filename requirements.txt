@@ -1,0 +1,11 @@
+torch==2.15.0
+transformers==5.27.1
+accelerate==1.16.0
+datasets==5.2.0
+pandas==3.1.2
+numpy==2.5.5
+scikit-learn==1.10.0
+matplotlib==3.11.2
+tqdm==4.70.1
+ipykernel==7.4.0
+xrfm @ git+https://github.com/dmbeaglehole/xRFM.git@773fae81097ab000e6e7292a295e1d24adacca55

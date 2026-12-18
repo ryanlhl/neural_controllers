@@ -26,6 +26,16 @@ See the notebooks folder for examples of steering:
 - xRFM (previous commit 773fae8 of https://github.com/dmbeaglehole/xRFM)
 - Access to decoder-only LLM weights, such as Llama-3.1-8B-it and Gemma-2-9B-it.
 
+## Steering-vector analysis pipeline (poetry.ipynb -> vec_support.ipynb)
+
+1. Clone the repo to `~/neural_controllers` (the notebooks locate the repo from your home folder).
+2. `pip install -r requirements.txt` (tested with Python 3.12).
+3. Get access to `meta-llama/Llama-3.1-8B-Instruct` on Hugging Face and run `huggingface-cli login`.
+4. Run `notebooks/poetry.ipynb` (needs one GPU with >= 20 GiB free). Its last cell writes each concept's
+   31 x 4096 steering matrix to `notebooks/Vector Blocks/<concept>.csv`, overwriting any existing file.
+5. Run `notebooks/vec_support.ipynb` (CPU only) for PCA, pairwise PC plots and lag-1 autocorrelation.
+   The committed CSVs let you skip step 4.
+
 ## Our approach
 ![Neural Controller methodology](figures/main_figure.png)
 Methodology for (B) steering and (C) detecting concepts in language models by aggregating layer-wise predictors. Examples include harmfulness, Shakespearean/Poetic English, and dishonesty. 

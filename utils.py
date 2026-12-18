@@ -1334,3 +1334,28 @@ def export_steering_matrix(directions: dict[int, torch.Tensor], num_blocks: int,
     os.makedirs(os.path.dirname(csv_path) or '.', exist_ok=True)
     np.savetxt(csv_path, V, delimiter=',')
     return V, block_indices
+
+
+def select_free_gpu(min_free_gib: float = 20.0) -> int:
+    """
+    Make the GPU with the most free memory (nvidia-smi numbering) the only GPU this process can see.
+    Must run before anything initialises CUDA, i.e. before the model is loaded.
+
+    Inputs:
+    min_free_gib :: float : Minimum free memory, in GiB, the chosen GPU must have
+
+    Returns:
+    gpu_index :: int : nvidia-smi index of the selected GPU
+    """
+    import subprocess
+    query = subprocess.run(["nvidia-smi", "--query-gpu=index,memory.free", "--format=csv,noheader,nounits"],
+                           capture_output=True, text=True, check=True)
+    free_mib_by_gpu = {int(idx): float(free_mib) for idx, free_mib in
+                       (line.split(",") for line in query.stdout.strip().splitlines())}
+    gpu_index, free_mib = max(free_mib_by_gpu.items(), key=lambda item: item[1])
+    if free_mib / 1024 < min_free_gib:
+        raise RuntimeError(f"No GPU has {min_free_gib} GiB free (best: GPU {gpu_index} with {free_mib / 1024:.1f} GiB)")
+
+    os.environ["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
+    os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_index)
+    return gpu_index
