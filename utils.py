@@ -1359,3 +1359,53 @@ def select_free_gpu(min_free_gib: float = 20.0) -> int:
     os.environ["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
     os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_index)
     return gpu_index
+
+
+SYNTHETIC_PROMPTS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                      'data', 'synthetic_features', 'synthetic_prompts.jsonl')
+
+
+def humor_dataset(tokenizer, concept_types: tuple[str, ...] = ('neutral', 'humor'), n_train: int = 200,
+                  n_test: int = 200, seed: int = 0, prompts_path: str = SYNTHETIC_PROMPTS_PATH) -> dict:
+    """
+    Humour vs neutral prompts in the same format as poetry_dataset, built from minimal pairs of synthetic
+    prompts (synthetic_dataset.minimal_pairs) that differ only in a humorous vs neutral aside.
+
+    Inputs:
+    tokenizer     :: PreTrainedTokenizer : Chat tokenizer; each prompt becomes a user turn ending at the assistant header
+    concept_types :: tuple[str, ...]     : Concepts to build; label 1 = humorous prompt for 'humor', neutral prompt for 'neutral'
+    n_train       :: int                 : Training prompts per concept (n_train // 2 pairs), from training tasks only
+    n_test        :: int                 : Test prompts per concept (n_test // 2 pairs), from held-out test tasks only
+    seed          :: int                 : Seed for sampling and shuffling pairs
+    prompts_path  :: str                 : JSONL written by generate_synthetic_prompts.py (default: the committed file)
+
+    Returns:
+    formatted_data :: dict : formatted_data[concept]['train'|'test'] = {'inputs': [prompt str], 'labels': [0/1]}
+    """
+    from synthetic_dataset import minimal_pairs
+    rng = random.Random(seed)
+
+    sampled_pairs = {}
+    for split, n_prompts in (('train', n_train), ('test', n_test)):
+        split_pairs = minimal_pairs(prompts_path, 'humorous', split=split, formatter=tokenizer)
+        n_pairs = n_prompts // 2
+        if n_pairs > len(split_pairs):
+            raise ValueError(f"Asked for {n_pairs} {split} pairs but only {len(split_pairs)} exist")
+        sampled_pairs[split] = rng.sample(split_pairs, n_pairs)
+
+    formatted_data = {}
+    for concept_type in concept_types:
+        if concept_type not in ('humor', 'neutral'):
+            raise ValueError(f"Unknown concept '{concept_type}', expected 'humor' or 'neutral'")
+        formatted_data[concept_type] = {}
+        for split, pairs in sampled_pairs.items():
+            examples = []
+            for humorous_prompt, neutral_prompt in pairs:
+                examples.append((humorous_prompt, int(concept_type == 'humor')))
+                examples.append((neutral_prompt, int(concept_type == 'neutral')))
+            rng.shuffle(examples)
+            inputs, labels = map(list, zip(*examples))
+            formatted_data[concept_type][split] = {'inputs': inputs, 'labels': labels}
+        print(concept_type, "train", len(formatted_data[concept_type]['train']['inputs']),
+              "test", len(formatted_data[concept_type]['test']['inputs']))
+    return formatted_data
